@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "financial-report-downloader"
+version = "0.1.0"
+description = "A 股和美股财报自动下载工具，支持 SEC EDGAR 10-K 和巨潮资讯年报"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = [
+    "sec-edgar-downloader>=5.0.0",
+    "akshare>=1.18.0",
+    "tenacity>=9.0.0",
+    "requests>=2.28.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "black>=23.0",
+]
+
+[project.scripts]
+frd-run = "run:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["core*", "utils*", "downloaders*"]

@@ -1,0 +1,4 @@
+sec-edgar-downloader==5.1.0
+akshare==1.18.53
+tenacity==9.1.2
+requests==2.32.5
