@@ -4,118 +4,162 @@
 
 ## 支持的数据源
 
-| 市场 | 数据类型 | 来源 | 格式 |
-|------|---------|------|------|
-| 美股 | 10-K 年报（近 N 年） | SEC EDGAR | `.txt` |
-| A 股 | 年报 PDF | 巨潮资讯（cninfo）| `.pdf` |
-| A 股 | 财务报表（资产负债表、利润表、现金流量表） | 巨潮资讯原始 API | `.json` |
+| 市场 | 数据类型 | 来源 | 格式 | 存储路径 |
+|------|---------|------|------|---------|
+| 美股 | 10-K 年报 | SEC EDGAR | `.txt` | `<ticker>/<year>/10-K.txt` |
+| 美股 | 10-Q 季报 | SEC EDGAR | `.txt` | `<ticker>/<year>/Q1_10-Q.txt` ~ `Q4_10-Q.txt` |
+| A 股 | 年报 PDF | 巨潮资讯 | `.pdf` | `<ticker>/<year>/annual_report.pdf` |
+| A 股 | 财务报表 JSON | 新浪财经 | `.json` | `<ticker>/<year>/financial_{balance_sheet,profit_statement,cash_flow}.json` |
 
-## 目录结构
+## 项目结构
 
 ```
 huoqu/
-├── config.py                         # 所有爬取配置集中管理（ticker、年份、开关）
-├── run.py                            # 一键运行入口
-├── demo_usage.py                     # CLI 入口
-├── financial_report_downloader.py     # 统一调度层
-├── core/                             # 数据模型 & 异常定义
-│   ├── models.py                     # DownloadResult, ProxyConfig
-│   └── exceptions.py                 # DownloadError, RetryExhaustedError
-├── utils/                            # 工具层
-│   ├── http_client.py                # HTTP 客户端（重试、随机休眠、代理轮换）
-│   └── storage.py                    # 文件存储管理
-└── downloaders/                      # 下载器实现
-    ├── base.py                       # 抽象基类
-    ├── sec_edgar.py                  # 美股 10-K 下载器
-    └── cninfo.py                     # A 股下载器（PDF + 财务报表 JSON）
+├── config.py                     # 全站配置（ticker、年份、开关）
+├── run.py                        # 一键批量调度（读取 config.py）
+├── cli.py                        # 独立 CLI 入口（支持单票/批量/参数化）
+├── financial_report_downloader.py # 统一调度层
+├── core/                        # 核心数据模型 & 异常定义
+│   ├── models.py                # DownloadResult, ProxyConfig
+│   └── exceptions.py            # DownloadError, RetryExhaustedError
+├── downloaders/                  # 各站点下载器实现
+│   ├── base.py                  # 抽象基类 BaseDownloader
+│   ├── sec_edgar.py             # 美股 10-K / 10-Q（SEC EDGAR）
+│   └── cninfo.py                # A 股 PDF + JSON（巨潮资讯）
+└── utils/                       # 通用工具
+    ├── http_client.py            # HTTP 客户端（重试/随机休眠/代理）
+    └── storage.py                # 文件存储管理
 ```
 
-## 快速开始（一键运行）
+## 快速开始
 
-所有爬取目标通过 `config.py` 集中配置，修改配置后直接运行：
+### 方式一：一键批量运行（推荐）
+
+修改 `config.py` 中的目标配置，直接运行：
 
 ```bash
 python run.py
 ```
 
-查看配置摘要：
+### 方式二：CLI 独立命令
 
 ```bash
-python -c "from config import print_summary; print_summary()"
+# 美股 10-K + 10-Q
+python cli.py -t AAPL -m us -y 10
+
+# 仅 10-K（跳过季报）
+python cli.py -t AAPL -m us -y 10 --no-quarterly
+
+# A 股年报
+python cli.py -t 600519 -m china -yr 2024
+
+# 批量
+python cli.py -f tickers.txt -m us
 ```
 
-## 安装
+### 方式三：代码调用
 
-```bash
-pip install sec-edgar-downloader akshare tenacity requests
+```python
+from financial_report_downloader import FinancialReportDownloader
+
+downloader = FinancialReportDownloader(base_dir="./financial_data")
+
+# 美股 10-K + 10-Q
+results = downloader.download_us_batch(["AAPL", "MSFT"], years=10)
+
+# A 股年报（含财务报表 JSON）
+results = downloader.download_china_batch(["600519"], year=2024)
 ```
 
-## 存储结构
+## config.py 配置项
+
+| 配置项 | 类型 | 说明 | 默认值 |
+|--------|------|------|--------|
+| `US_ENABLED` | `bool` | 是否启用美股下载 | `False` |
+| `US_TICKERS` | `list[str]` | 美股 ticker 列表 | `["AAPL"]` |
+| `US_YEARS` | `int` | 美股回溯年份数量 | `10` |
+| `US_DOWNLOAD_QUARTERLY` | `bool` | 是否下载 10-Q 季报 | `True` |
+| `CHINA_ENABLED` | `bool` | 是否启用 A 股下载 | `True` |
+| `CHINA_TICKERS` | `list[str]` | A 股 ticker 列表 | `["600519"]` |
+| `CHINA_YEAR` | `int \| None` | A 股目标年份（`None`=最新） | `2024` |
+| `CHINA_STRUCTURED_JSON` | `bool` | 是否下载结构化 JSON | `True` |
+| `BASE_DIR` | `str` | 数据存储根目录 | `"./financial_data"` |
+| `MIN_SLEEP` / `MAX_SLEEP` | `float` | 随机休眠范围（秒） | `2.0` / `6.0` |
+| `PROXY_POOL` | `list[str]` | 代理池（留空=无代理） | `[]` |
+
+## 存储目录结构
 
 ```
 financial_data/
 ├── AAPL/
 │   ├── 2024/
-│   │   └── 10-K.txt
-│   └── 2025/
-│       └── 10-K.txt
+│   │   ├── 10-K.txt
+│   │   ├── Q1_10-Q.txt
+│   │   ├── Q2_10-Q.txt
+│   │   ├── Q3_10-Q.txt
+│   │   └── Q4_10-Q.txt
+│   └── 2023/
+│       └── ...
 └── 600519/
-    └── 2023/
-        ├── annual_report.pdf              # 年报全文（PDF）
-        ├── financial_balance_sheet.json   # 资产负债表
-        ├── financial_profit_statement.json # 利润表
-        └── financial_cash_flow.json       # 现金流量表
+    └── 2024/
+        ├── annual_report.pdf
+        ├── financial_balance_sheet.json
+        ├── financial_profit_statement.json
+        └── financial_cash_flow.json
 ```
 
-## config.py 配置项说明
-
-`config.py` 是所有爬取任务的单一配置源，修改后运行 `python run.py` 即可生效：
-
-| 配置项 | 类型 | 说明 | 示例 |
-|--------|------|------|------|
-| `US_ENABLED` | `bool` | 是否启用美股下载 | `True` |
-| `US_TICKERS` | `list[str]` | 美股 ticker 列表 | `["AAPL", "MSFT"]` |
-| `US_YEARS` | `int` | 回溯年份数量 | `10` |
-| `CHINA_ENABLED` | `bool` | 是否启用 A 股下载 | `True` |
-| `CHINA_TICKERS` | `list[str]` | A 股 ticker 列表 | `["600519", "000858"]` |
-| `CHINA_YEAR` | `int \| None` | A 股目标年份（`None` = 最新） | `2023` |
-| `CHINA_STRUCTURED_JSON` | `bool` | 是否同时下载结构化 JSON（资产负债表、利润表、现金流量表） | `True` |
-| `BASE_DIR` | `str` | 数据存储根目录 | `"./financial_data"` |
-| `MIN_SLEEP` / `MAX_SLEEP` | `float` | 随机休眠范围（秒） | `2.0` / `6.0` |
-| `PROXY_POOL` | `list[str]` | 代理池（留空 = 无代理） | `["http://x:8080"]` |
-
-## A 股数据说明
-
-A 股下载同时获取两类数据：
-
-1. **年报 PDF**：通过巨潮资讯 `static.cninfo.com.cn` CDN 直接下载，无需登录
-2. **财务报表 JSON**（可选，默认启用）：资产负债表、利润表、现金流量表，通过 akshare 新浪财经接口获取
-
-`CHINA_STRUCTURED_JSON = True` 时，PDF 和 JSON 会同时下载，互不影响；关闭时仅下载 PDF。
-
-年报通常在次年 4 月发布（例如 2023 年年报在 2024 年 4 月披露），因此查询范围自动覆盖上年 10 月至次年 6 月，确保不漏报。
-
-## 反爬 / 并发控制
+## 反爬 / 健壮性机制
 
 | 机制 | 实现 |
 |------|------|
-| 随机休眠 | `time.sleep(random.uniform(min_sleep, max_sleep))`，每次请求前 |
+| 随机休眠 | `random.uniform(min_sleep, max_sleep)`，每次请求前 |
 | 指数退避重试 | tenacity `wait_random_exponential(min=1, max=10)`，最多 3 次 |
-| 代理池占位 | `ProxyConfig` 类，`get_proxy()` 替换为真实代理池即可 |
+| 代理池占位 | `ProxyConfig.get_proxy()`，替换为真实代理池即可 |
 | 速率限制 | sec-edgar-downloader 内置 `pyrate-limiter`（10 req/s） |
 | User-Agent | 默认 Chrome UA，可通过 `headers` 参数覆盖 |
+| A 股 PDF Fallback | 下载失败时自动 fallback 到结构化 JSON |
 
 ## 异常处理
 
-所有网络异常（`URLError`, `TimeoutError`, `HTTPError`）由 tenacity 自动重试。重试耗尽后返回 `success=False` 的 `DownloadResult`，错误信息写入 `error` 字段，程序不中断继续执行后续任务。
-
-A 股 PDF 下载失败时会自动 fallback 到结构化财务数据，不影响任务完成。
+所有网络异常（`URLError`, `TimeoutError`, `HTTPError`）由 tenacity 自动重试。重试耗尽后返回 `success=False` 的 `DownloadResult`，错误信息写入 `error` 字段，**程序不中断**，继续执行后续任务。
 
 ## 依赖
 
+```bash
+pip install sec-edgar-downloader akshare tenacity requests
 ```
-sec-edgar-downloader  # SEC EDGAR 下载
-akshare               # A 股数据（巨潮资讯 + 新浪财经原始 API）
-tenacity              # 重试机制
-requests              # HTTP 客户端
-```
+
+## 未来发展方向
+
+以下为已知但尚未接入的能力方向，记录在此作为技术储备和未来开发参考。
+
+---
+
+### 财报电话会议文字稿（Earnings Call Transcripts）
+
+**目标**：抓取美股公司的财报电话会议完整文字稿（区分 Presentation 和 Q&A 环节），以 Markdown 格式存储，供 RAG 系统使用。
+
+**已尝试的方案（均未成功）**：
+
+| 数据源 | 问题 |
+|--------|------|
+| **Financial Modeling Prep (FMP)** | API 已全面停用旧版 v3/v4/v5 端点（2025年8月起），新 API 需要付费订阅且端点格式未知。错误：`"Legacy Endpoint: Due to Legacy endpoints being no longer supported"` |
+| **Seeking Alpha** | 无公开官方 API，网页数据受版权保护且反爬机制严格（IP 易被封禁），擅自爬取违反 ToS。 |
+| **Finchat.io** | 公开 API（`https://api.finchat.io`）主要为其 AI 金融对话平台后端，文档中未发现独立的 earnings transcript 专用端点。 |
+
+**可行替代方向**：
+
+1. **付费数据服务商**（推荐）：
+   - **AlphaSense** / **Bloomberg** / **FactSet**：机构级服务，API 完整但价格昂贵
+   - **Finchat Enterprise**：需申请企业账号，认证后可访问完整数据
+   - **Tiingo**：提供有限免费 tier，美股覆盖，可尝试
+
+2. **上市公司 IR 页面直爬**：
+   - 部分公司（如 Apple、Microsoft）在投资者关系页面直接提供 transcript 下载（通常为 PDF 或 HTML）
+   - 需按公司逐一对接，通用性差，但零成本
+
+3. **SEC EDGAR 全文**：
+   - 部分 8-K 文件（特别是 8-K/A 修订版）包含电话会议相关披露文本
+   - 可通过 `sec-edgar-downloader` 的 `8-K` 类型抓取，缺点是内容不如正式 transcript 完整
+
+> **优先级建议**：若预算允许，优先对接 AlphaSense 或 Bloomberg；若成本敏感，从各公司 IR 页面逐一突破是更现实的低成本路径。

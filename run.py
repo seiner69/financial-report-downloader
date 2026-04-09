@@ -50,6 +50,7 @@ def build_downloader() -> FinancialReportDownloader:
         proxy_config=proxy_cfg,
         sec_company_name=CFG.SEC_COMPANY_NAME,
         sec_email_address=CFG.SEC_EMAIL_ADDRESS,
+        include_quarterly=CFG.US_DOWNLOAD_QUARTERLY,
         cninfo_session=None,
         cninfo_structured_json=CFG.CHINA_STRUCTURED_JSON,
     )
@@ -60,14 +61,21 @@ def build_downloader() -> FinancialReportDownloader:
 # ---------------------------------------------------------------------------
 
 def run_us(downloader: FinancialReportDownloader) -> dict:
-    """执行美股下载任务"""
+    """执行美股下载任务（10-K 年报 + 可选 10-Q 季报）"""
     if not CFG.US_ENABLED:
         logger.info("美股下载已禁用（US_ENABLED=False），跳过")
         return {}
 
-    logger.info(f"=== 开始美股下载: {CFG.US_TICKERS}，回溯 {CFG.US_YEARS} 年 ===")
+    logger.info(
+        f"=== 开始美股下载: {CFG.US_TICKERS}，回溯 {CFG.US_YEARS} 年，"
+        f"季报={CFG.US_DOWNLOAD_QUARTERLY} ==="
+    )
     start = time.time()
-    results = downloader.download_us_batch(CFG.US_TICKERS, years=CFG.US_YEARS)
+    results = downloader.download_us_batch(
+        CFG.US_TICKERS,
+        years=CFG.US_YEARS,
+        include_quarterly=CFG.US_DOWNLOAD_QUARTERLY,
+    )
     elapsed = time.time() - start
 
     total = sum(len(r) for r in results.values())

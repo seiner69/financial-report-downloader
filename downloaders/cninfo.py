@@ -435,6 +435,8 @@ class CninfoDownloader:
             dest = self.storage.resolve(ticker, year, f"financial_{table_key}", "json")
             try:
                 records = df.to_dict(orient="records")
+                # 递归将 NaN / NaT / None 替换为 None（合法 JSON null）
+                records = self._clean_nan(records)
                 self.storage.save(
                     dest,
                     json.dumps(records, ensure_ascii=False, indent=2).encode("utf-8"),
@@ -470,6 +472,28 @@ class CninfoDownloader:
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+    @staticmethod
+    def _clean_nan(obj):
+        """
+        递归将 dict/list 中的 float('nan') / NaT 替换为 None，
+        确保 json.dumps 输出标准 JSON（null 而非 NaN）。
+        同时将所有 pandas 序列化产生的特殊浮点值（inf/-inf）也替换为 None。
+        """
+        import math
+
+        if isinstance(obj, dict):
+            return {k: CninfoDownloader._clean_nan(v) for k, v in obj.items()}
+        elif isinstance(obj, list):
+            return [CninfoDownloader._clean_nan(v) for v in obj]
+        elif isinstance(obj, float):
+            if math.isnan(obj) or math.isinf(obj):
+                return None
+            return obj
+        elif obj is None or isinstance(obj, (str, int, bool)):
+            return obj
+        else:
+            return obj
+
     @staticmethod
     def _extract_announcement_id(link: str) -> Optional[str]:
         """从 cninfo 公告链接中提取 announcementId"""

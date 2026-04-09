@@ -4,4 +4,8 @@ from downloaders.base import BaseDownloader
 from downloaders.sec_edgar import SecEdgarDownloader
 from downloaders.cninfo import CninfoDownloader
 
-__all__ = ["BaseDownloader", "SecEdgarDownloader", "CninfoDownloader"]
+__all__ = [
+    "BaseDownloader",
+    "SecEdgarDownloader",
+    "CninfoDownloader",
+]

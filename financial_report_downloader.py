@@ -7,7 +7,7 @@ FinancialReportDownloader
     <base_dir>/<ticker>/<year>/<report_type>.<ext>
 
 示例:
-    financial_data/AAPL/2024/10-K.htm
+    financial_data/AAPL/2024/10-K.txt
     financial_data/600519/2024/annual_report.pdf
 """
 
@@ -32,15 +32,17 @@ class FinancialReportDownloader:
 
     支持:
       - 美股 10-K 年报（SEC EDGAR）
+      - 美股 10-Q 季报（SEC EDGAR）
       - A 股年度报告（巨潮资讯 cninfo）
+      - A 股季度报告（巨潮资讯 cninfo）
 
     使用示例:
         downloader = FinancialReportDownloader(base_dir="./financial_data")
 
-        # 美股
+        # 美股 10-K + 10-Q
         results = downloader.download_us("AAPL", years=10)
 
-        # A 股
+        # A 股年报
         results = downloader.download_china("600519", year=2023)
     """
 
@@ -55,6 +57,7 @@ class FinancialReportDownloader:
         proxy_config: Optional[ProxyConfig] = None,
         sec_company_name: str = "Research",
         sec_email_address: str = "research@example.com",
+        include_quarterly: bool = True,
         cninfo_session=None,
         cninfo_structured_json: bool = True,
     ):
@@ -73,6 +76,7 @@ class FinancialReportDownloader:
             storage=self.storage,
             company_name=sec_company_name,
             email_address=sec_email_address,
+            include_quarterly=include_quarterly,
         )
         self._cninfo = CninfoDownloader(
             http_client=self.http,
@@ -82,43 +86,53 @@ class FinancialReportDownloader:
         )
 
     # ------------------------------------------------------------------
-    # Public API
+    # Public API — 美股
     # ------------------------------------------------------------------
-    def download_us(self, ticker: str, years: int = 10) -> list[DownloadResult]:
+    def download_us(
+        self,
+        ticker: str,
+        years: int = 10,
+        include_quarterly: Optional[bool] = None,
+    ) -> list[DownloadResult]:
         """
-        下载美股 10-K 年报。
+        下载美股 10-K 年报（和可选 10-Q 季报）。
 
         参数:
             ticker: 股票代码，例如 "AAPL"
             years: 回溯年份数量（默认 10）
+            include_quarterly: 是否同时下载 10-Q（默认继承构造函数值）
         """
-        return self._sec.download(ticker=ticker, years=years)
+        return self._sec.download(ticker=ticker, years=years, include_quarterly=include_quarterly)
 
+    def download_us_batch(
+        self,
+        tickers: list[str],
+        years: int = 10,
+        include_quarterly: Optional[bool] = None,
+    ) -> dict[str, list[DownloadResult]]:
+        """批量下载多个美股 ticker 的 10-K + 10-Q"""
+        all_results: dict[str, list[DownloadResult]] = {}
+        for ticker in tickers:
+            all_results[ticker] = self.download_us(ticker, years, include_quarterly)
+            self.http.random_sleep()
+        return all_results
+
+    # ------------------------------------------------------------------
+    # Public API — A 股
+    # ------------------------------------------------------------------
     def download_china(
         self,
         ticker: str,
         year: Optional[int] = None,
     ) -> list[DownloadResult]:
         """
-        下载 A 股年度报告（PDF）。
+        下载 A 股年度报告（PDF）和财务报表（JSON）。
 
         参数:
             ticker: A 股代码，例如 "600519"
             year: 指定年份，None 表示最新年份
         """
         return self._cninfo.download(ticker=ticker, year=year)
-
-    def download_us_batch(
-        self,
-        tickers: list[str],
-        years: int = 10,
-    ) -> dict[str, list[DownloadResult]]:
-        """批量下载多个美股 ticker"""
-        all_results: dict[str, list[DownloadResult]] = {}
-        for ticker in tickers:
-            all_results[ticker] = self.download_us(ticker, years)
-            self.http.random_sleep()
-        return all_results
 
     def download_china_batch(
         self,

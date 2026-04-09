@@ -14,7 +14,6 @@ config.py — 爬取任务配置
 from __future__ import annotations
 from dataclasses import dataclass, field
 
-
 # ---------------------------------------------------------------------------
 # 下载器基础配置
 # ---------------------------------------------------------------------------
@@ -54,6 +53,9 @@ US_TICKERS: list[str] = [
 # 美股回溯年份数量（从当前年份往前算）
 US_YEARS: int = 10
 
+# 是否同时下载 10-Q 季报（默认 True，与 10-K 一起下载）
+US_DOWNLOAD_QUARTERLY: bool = True
+
 
 # ---------------------------------------------------------------------------
 # A 股爬取任务
@@ -91,6 +93,7 @@ def print_summary() -> None:
         print(f"\n  [美股] 启用")
         print(f"    Tickers : {', '.join(US_TICKERS)}")
         print(f"    回溯年数: {US_YEARS} 年")
+        print(f"    下载 10-Q 季报: {'是' if US_DOWNLOAD_QUARTERLY else '否'}")
     else:
         print("\n  [美股] 未启用")
 
